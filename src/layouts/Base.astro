@@ -1,0 +1,61 @@
+---
+import '../styles/global.css';
+
+interface Props {
+  title?: string;
+  description?: string;
+}
+
+const { title = '拾贰号仓库 · Warehouse 12', description = '一个会分东西的仓库：Agent 搭建、GitHub 项目、免费资源。' } = Astro.props;
+const path = Astro.url.pathname;
+
+const nav = [
+  { href: '/', label: '首页' },
+  { href: '/agents/', label: 'Agent 搭建' },
+  { href: '/projects/', label: '项目' },
+  { href: '/freebies/', label: '免费资源' },
+  { href: '/about/', label: '关于' },
+];
+---
+
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="sitemap" href="/sitemap-index.xml" />
+    <link rel="alternate" type="application/rss+xml" title="拾贰号仓库" href="/rss.xml" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="wrap">
+        <a class="brand" href="/">
+          <img src="/logo.png" alt="" width="34" height="34" />
+          <span>拾贰号仓库 <span class="num">12</span></span>
+        </a>
+        <nav class="site-nav">
+          {nav.map((item) => (
+            <a href={item.href} class={path === item.href || (item.href !== '/' && path.startsWith(item.href)) ? 'active' : ''}>
+              {item.label}
+            </a>
+          ))}
+          <a class="admin" href="/keystatic/">后台 ↗</a>
+        </nav>
+      </div>
+    </header>
+
+    <main>
+      <slot />
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap">
+        <span>© {new Date().getFullYear()} brian12 · 拾贰号仓库</span>
+        <span>12 是最会分东西的数 —— 所以这个仓库也分给所有人。</span>
+      </div>
+    </footer>
+  </body>
+</html>

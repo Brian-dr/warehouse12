@@ -1,0 +1,26 @@
+---
+import type { CollectionEntry } from 'astro:content';
+
+interface Props {
+  post: CollectionEntry<'posts'>;
+}
+
+const { post } = Astro.props;
+const { title, date, category, description } = post.data;
+
+const categoryLabel: Record<string, string> = {
+  agents: 'Agent 搭建',
+  freebies: '免费资源',
+  notes: '随笔',
+};
+---
+
+<a class="card" href={`/posts/${post.id}/`}>
+  <h3>{title}</h3>
+  <p>{description}</p>
+  <div class="meta">
+    <span class={`badge ${category}`}>{categoryLabel[category] ?? category}</span>
+    <time datetime={date.toISOString()}>{date.toISOString().slice(0, 10)}</time>
+    {post.data.tags.map((t) => <span class="badge">#{t}</span>)}
+  </div>
+</a>

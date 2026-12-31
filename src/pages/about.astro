@@ -1,0 +1,27 @@
+---
+export const prerender = true;
+
+import Base from '../layouts/Base.astro';
+---
+
+<Base title="关于 · 拾贰号仓库" description="关于我和这个仓库">
+  <div class="wrap">
+    <div class="post">
+      <h1>关于我</h1>
+      <div class="post-body">
+        <p>我是 <strong>Brian</strong>，一个喜欢折腾 Agent 和自动化的 builder。</p>
+        <p>这个仓库叫「拾贰号仓库」，因为 12 是最小的、能被 2、3、4、6 整除的数 ——
+        最会"分东西"的数。就像这个博客一样，把三样东西分给大家：</p>
+        <ul>
+          <li>🤖 <a href="/agents/">Agent 搭建</a> —— 我怎么搭 Agent、踩过的坑</li>
+          <li>📦 <a href="/projects/">GitHub 项目</a> —— 开源出来的轮子</li>
+          <li>🎁 <a href="/freebies/">免费资源</a> —— 白嫖清单，长期更新</li>
+        </ul>
+        <h2>找到我</h2>
+        <ul>
+          <li>GitHub：<a href="https://github.com/Brian-dr" target="_blank" rel="noopener">github.com/Brian-dr</a></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</Base>

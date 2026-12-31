@@ -1,0 +1,6 @@
+node_modules/
+dist/
+.astro/
+
+# Keystatic 本地开发的临时状态（生产用 GitHub App 时不需要）
+.keystatic/

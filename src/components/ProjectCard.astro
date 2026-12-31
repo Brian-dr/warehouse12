@@ -1,0 +1,19 @@
+---
+import type { CollectionEntry } from 'astro:content';
+
+interface Props {
+  project: CollectionEntry<'projects'>;
+}
+
+const { project } = Astro.props;
+const { title, repoUrl, description, tech, featured } = project.data;
+---
+
+<a class="card" href={repoUrl} target="_blank" rel="noopener">
+  <h3>{title} {featured && <span class="badge agents">⭐ 精选</span>}</h3>
+  <p>{description}</p>
+  <div class="meta">
+    {tech.map((t) => <span class="badge">{t}</span>)}
+    <span class="badge">GitHub ↗</span>
+  </div>
+</a>

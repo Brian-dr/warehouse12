@@ -1,0 +1,9 @@
+onlyBuiltDependencies:
+  - esbuild
+  - sharp
+  - workerd
+
+# DSH 自带 node 是硬化运行时，rollup 原生 .node 的 Team ID 对不上，
+# 换官方 wasm 构建绕开原生模块。
+overrides:
+  rollup: npm:@rollup/wasm-node@4.71.1

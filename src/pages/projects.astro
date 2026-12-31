@@ -1,0 +1,27 @@
+---
+export const prerender = true;
+
+import { getCollection } from 'astro:content';
+import Base from '../layouts/Base.astro';
+import ProjectCard from '../components/ProjectCard.astro';
+
+const projects = (await getCollection('projects'))
+  .sort((a, b) => {
+    if (a.data.featured !== b.data.featured) return a.data.featured ? -1 : 1;
+    return b.data.date.valueOf() - a.data.date.valueOf();
+  });
+---
+
+<Base title="GitHub 项目 · 拾贰号仓库" description="我的开源项目展示">
+  <div class="wrap">
+    <div class="page-head">
+      <h1>📦 GitHub 项目</h1>
+      <p>造轮子记录，全部开源。<a href="https://github.com/Brian-dr" target="_blank" rel="noopener">@Brian-dr ↗</a></p>
+    </div>
+    <section class="section">
+      {projects.length === 0
+        ? <p style="color:var(--text-dim)">还没有项目，去后台添加吧。</p>
+        : <div class="grid">{projects.map((project) => <ProjectCard project={project} />)}</div>}
+    </section>
+  </div>
+</Base>

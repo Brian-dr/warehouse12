@@ -1,0 +1,24 @@
+---
+export const prerender = true;
+
+import { getCollection } from 'astro:content';
+import Base from '../layouts/Base.astro';
+import PostCard from '../components/PostCard.astro';
+
+const posts = (await getCollection('posts', (p) => p.data.category === 'freebies' && !p.data.draft))
+  .sort((a, b) => b.data.date.valueOf() - a.data.date.valueOf());
+---
+
+<Base title="免费资源 · 拾贰号仓库" description="免费工具、Prompt、API 与模型资源清单">
+  <div class="wrap">
+    <div class="page-head">
+      <h1>🎁 免费资源</h1>
+      <p>白嫖清单长期更新：免费 API、工具、Prompt、模型与算力。</p>
+    </div>
+    <section class="section">
+      {posts.length === 0
+        ? <p style="color:var(--text-dim)">还没有文章，去后台写一篇吧。</p>
+        : <div class="grid">{posts.map((post) => <PostCard post={post} />)}</div>}
+    </section>
+  </div>
+</Base>
