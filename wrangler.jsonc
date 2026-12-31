@@ -1,0 +1,12 @@
+// @ts-check
+/**
+ * Cloudflare Pages / Workers 配置。
+ * @astrojs/cloudflare adapter 在构建时读取此文件拿 compatibility_date / flags。
+ * nodejs_compat 必须开：Keystatic 的 API 端点（经 esbuild 打包）用 shim 读
+ * process.env，没有 nodejs_compat 时 worker 里没有 process 全局，直接 ReferenceError → 500。
+ */
+{
+  "name": "warehouse12",
+  "compatibility_date": "2026-12-31",
+  "compatibility_flags": ["nodejs_compat"]
+}
