@@ -45,10 +45,19 @@ export default defineConfig({
   integrations: [react(), sitemap(), keystatic()],
   vite: {
     resolve: {
-      alias: {
+      alias: [
         // Keystatic API 端点用 esbuild 打包，解析不到 astro:env/server 虚拟模块
-        'astro:env/server': fileURLToPath(new URL('./src/astro-env-server-shim.ts', import.meta.url)),
-      },
+        { find: 'astro:env/server', replacement: fileURLToPath(new URL('./src/astro-env-server-shim.ts', import.meta.url)) },
+        // API 端点打包时解析不到 @keystatic/core 的 worker 条件，落到 default
+        // （浏览器 bundle，模块顶层初始化 emotion → document is not defined → 500）。
+        // 强制指向 worker 构建。用正则精确匹配裸导入，子路径（/ui、/api/generic）不受影响。
+        {
+          find: /^@keystatic\/core$/,
+          replacement: fileURLToPath(
+            new URL('./node_modules/@keystatic/core/dist/keystatic-core.worker.js', import.meta.url),
+          ),
+        },
+      ],
     },
   },
 });
