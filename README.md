@@ -85,3 +85,28 @@ pnpm build
 - **keystatic.config.ts 会被浏览器加载**：`process.env` 要加 typeof 守卫
 - **@astrojs/react 要 v4**（v7 拉 vite 8/rolldown 会炸）
 - **@astrojs/cloudflare 要 v11**（v15 要 Astro 7）
+
+### GitHub 模式上线追加（2027-01-01）
+
+- **本地存储模式在 Pages 上必炸**：Reader 走文件系统读 `src/content/*.md`，
+  worker 里没有这些文件 → API 500/空响应。生产必须 GitHub 模式。
+- **浏览器端 config 认不到 slug**：config 里读 `process.env` 在浏览器是 `{}`
+  → UI 退回 local 模式，`/keystatic/setup` 路由不注册。
+  → 改用 `import.meta.env.PUBLIC_KEYSTATIC_GITHUB_APP_SLUG`（Vite 双端静态替换）。
+- **astro dev 不把 .env secret 放进 process.env**（只进 astro:env 模块）
+  → `astro.config.mjs` 在 config:setup 时手动把 `.env` 的 KEYSTATIC_* 注入 process.env。
+- **worker 没有 nodejs_compat**：Pages 项目默认 flags 为空，shim 里 `process.env` 抛
+  ReferenceError → 所有 API 500。修复 = 项目根 `wrangler.jsonc` +
+  `PATCH /pages/projects/{name}` 的 `deployment_configs.{production,preview}.compatibility_flags`
+  （flags 随部署固化，改完要重新部署才生效）。
+- **API 端点 bundle 混入 emotion**：esbuild 解析 `@keystatic/core` 落到 default
+  （浏览器 bundle），模块顶层初始化 emotion → `document is not defined` → 全路由 500。
+  → vite alias 正则精确匹配裸导入指向 `keystatic-core.worker.js`
+  （字符串 alias 是前缀匹配，会误伤 `@keystatic/core/api/generic`，必须用 `/^@keystatic\/core$/`）。
+- **Pages 环境变量 API**：`PUT/POST /pages/projects/{name}/env/{config}` 已 405，
+  现行端点是 `PATCH /pages/projects/{name}` 带 `deployment_configs.{env}.env_vars`，
+  type 值是 `plain_text` / `secret_text`。
+- **GitHub App 向导**只能在 development 跑（created-app 回调写本地 .env）；
+  manifest 里 callback_urls 会同时带上 localhost 和 Deployed App URL，生产 OAuth 直接可用。
+- **诊断技巧**：把 `dist/_worker.js/pages/api/keystatic/_---params_.astro.mjs` 直接
+  `node --input-type=module` import 一遍，500 的堆栈就出来了（不用等 CF 日志）。
