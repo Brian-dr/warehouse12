@@ -10,10 +10,16 @@ import { config, collection, fields } from '@keystatic/core';
  *
  * 注意：这份 config 同时会被浏览器端加载（admin UI），所以 process 要加守卫。
  */
+const meta = (typeof import.meta !== 'undefined' && (import.meta as any).env) || {};
 const env = typeof process !== 'undefined' ? process.env : {};
 // Keystatic 的 GitHub App 向导会生成 PUBLIC_KEYSTATIC_GITHUB_APP_SLUG（Astro 用），
-// 两个名字都认。
-const githubAppSlug = env.KEYSTATIC_GITHUB_APP_SLUG || env.PUBLIC_KEYSTATIC_GITHUB_APP_SLUG;
+// 两个名字都认。浏览器端没有 process.env，必须走 import.meta.env.PUBLIC_*
+// （Vite 会在客户端/SSR 两侧都做静态替换），否则 UI 端 config 退回 local 模式，
+// /keystatic/setup 路由不注册。
+const githubAppSlug =
+  meta.PUBLIC_KEYSTATIC_GITHUB_APP_SLUG ||
+  env.KEYSTATIC_GITHUB_APP_SLUG ||
+  env.PUBLIC_KEYSTATIC_GITHUB_APP_SLUG;
 const storage = githubAppSlug
   ? { kind: 'github' as const, repo: (env.GITHUB_REPO || 'Brian-dr/warehouse12') as const }
   : { kind: 'local' as const };

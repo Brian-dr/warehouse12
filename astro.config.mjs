@@ -1,9 +1,31 @@
 import { defineConfig, envField } from 'astro/config';
 import { fileURLToPath } from 'node:url';
+import { readFileSync, existsSync } from 'node:fs';
 import sitemap from '@astrojs/sitemap';
 import cloudflare from '@astrojs/cloudflare';
 import keystatic from '@keystatic/astro';
 import react from '@astrojs/react';
+
+// Keystatic 的 API 端点经 esbuild 打包后用 shim 读 process.env，
+// 但 astro dev 只把 .env 的 secret 放进 astro:env 模块，不进 process.env。
+// 在 config:setup（Node 上下文）把 .env 的 KEYSTATIC_* / PUBLIC_KEYSTATIC_* 注入 process.env。
+// CF Pages 运行时没有 .env 文件，变量由平台注入 process.env，天然满足。
+function loadKeystaticEnv() {
+  try {
+    const envPath = fileURLToPath(new URL('./.env', import.meta.url));
+    if (!existsSync(envPath)) return;
+    for (const line of readFileSync(envPath, 'utf-8').split('\n')) {
+      const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
+      if (!m) continue;
+      const [, key, rawVal] = m;
+      if (!/^KEYSTATIC_|^PUBLIC_KEYSTATIC_/.test(key)) continue;
+      if (process.env[key] === undefined) process.env[key] = rawVal.replace(/^["']|["']$/g, '');
+    }
+  } catch {
+    /* best-effort */
+  }
+}
+loadKeystaticEnv();
 
 // https://astro.build/config
 export default defineConfig({
