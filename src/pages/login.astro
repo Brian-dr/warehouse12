@@ -51,6 +51,25 @@ async function encryptValue(value: string, secret: string): Promise<string> {
   return b64urlEncode(full);
 }
 
+// encryptValue 的逆运算
+async function decryptValue(encrypted: string, secret: string): Promise<string> {
+  const pad = encrypted.length % 4;
+  const b64 = encrypted.replace(/-/g, '+').replace(/_/g, '/') + (pad ? '='.repeat(4 - pad) : '');
+  const buf = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+  const salt = buf.subarray(0, 16);
+  const iv = buf.subarray(16, 28);
+  const ct = buf.subarray(28);
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), 'HKDF', false, ['deriveKey']);
+  const dk = await crypto.subtle.deriveKey(
+    { name: 'HKDF', salt, hash: 'SHA-256', info: new Uint8Array(0) },
+    key,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['decrypt'],
+  );
+  return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, dk, ct));
+}
+
 interface GitHubTokenData {
   access_token: string;
   expires_in: number;
@@ -58,11 +77,7 @@ interface GitHubTokenData {
   refresh_token_expires_in: number;
 }
 
-async function mintGitHubTokens(): Promise<GitHubTokenData | null> {
-  const rt = process.env.KEYSTATIC_GITHUB_REFRESH_TOKEN;
-  const clientId = process.env.KEYSTATIC_GITHUB_CLIENT_ID;
-  const clientSecret = process.env.KEYSTATIC_GITHUB_CLIENT_SECRET;
-  if (!rt || !clientId || !clientSecret) return null;
+async function refreshOnce(refreshToken: string, clientId: string, clientSecret: string): Promise<GitHubTokenData | null> {
   try {
     const res = await fetch('https://github.com/login/oauth/access_token', {
       method: 'POST',
@@ -72,7 +87,7 @@ async function mintGitHubTokens(): Promise<GitHubTokenData | null> {
         client_id: clientId,
         client_secret: clientSecret,
         grant_type: 'refresh_token',
-        refresh_token: rt,
+        refresh_token: refreshToken,
       }),
     });
     if (!res.ok) return null;
@@ -82,6 +97,33 @@ async function mintGitHubTokens(): Promise<GitHubTokenData | null> {
   } catch {
     return null;
   }
+}
+
+async function mintGitHubTokens(request: Request): Promise<GitHubTokenData | null> {
+  const clientId = process.env.KEYSTATIC_GITHUB_CLIENT_ID;
+  const clientSecret = process.env.KEYSTATIC_GITHUB_CLIENT_SECRET;
+  const secret = process.env.KEYSTATIC_SECRET;
+  if (!clientId || !clientSecret || !secret) return null;
+
+  // 候选 refresh token：环境变量优先；GitHub 每用一次就轮换，env 里那份可能已过期，
+  // 浏览器 cookie 里那份（httpOnly、加密）可能更新 —— 都试一遍。
+  const candidates: string[] = [];
+  const envToken = process.env.KEYSTATIC_GITHUB_REFRESH_TOKEN;
+  if (envToken) candidates.push(envToken);
+  const cookieMatch = (request.headers.get('cookie') ?? '').match(/(?:^|;\s*)keystatic-gh-refresh-token=([^;]+)/);
+  if (cookieMatch) {
+    try {
+      const decrypted = await decryptValue(cookieMatch[1], secret);
+      if (!candidates.includes(decrypted)) candidates.push(decrypted);
+    } catch {
+      /* cookie 解密失败就跳过 */
+    }
+  }
+  for (const rt of candidates) {
+    const result = await refreshOnce(rt, clientId, clientSecret);
+    if (result) return result;
+  }
+  return null;
 }
 
 const secure = Astro.url.protocol === 'https:';
@@ -98,7 +140,7 @@ if (Astro.request.method === 'POST') {
     const cookies: string[] = [
       `${ADMIN_COOKIE}=${expected}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${MONTH}${secure ? '; Secure' : ''}`,
     ];
-    const gh = await mintGitHubTokens();
+    const gh = await mintGitHubTokens(Astro.request);
     if (gh) {
       const secret = process.env.KEYSTATIC_SECRET!;
       cookies.push(
