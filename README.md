@@ -149,8 +149,23 @@ pnpm build
   （flags 随部署固化，改完要重新部署才生效）。
 - **API 端点 bundle 混入 emotion**：esbuild 解析 `@keystatic/core` 落到 default
   （浏览器 bundle），模块顶层初始化 emotion → `document is not defined` → 全路由 500。
-  → vite alias 正则精确匹配裸导入指向 `keystatic-core.worker.js`
+  → alias 正则精确匹配裸导入指向 `keystatic-core.worker.js`
   （字符串 alias 是前缀匹配，会误伤 `@keystatic/core/api/generic`，必须用 `/^@keystatic\/core$/`）。
+  ⚠️ 后来发现这条 alias 放顶层会误伤浏览器端（见下条），最终挪进
+  `configEnvironment('ssr')` 只作用于 SSR 侧。
+- **顶层 worker alias 误伤浏览器端**：打开任何带 body 字段的文档就报
+  `Field validation failed: body: Unexpected error: Error: unexpected call to function
+  that shouldn't be called in React server component environment`。
+  原因：`@keystatic/core` 的 worker/node/react-server 变体里 MDX 字段的
+  parse/serialize（`parseToEditorStateMDX` 等）是**故意的空壳 stub**（只为 API/reader
+  设计）；顶层 `resolve.alias` 把浏览器端 admin UI 加载 `keystatic.config.ts` 也劫持成
+  worker 构建，body 字段一验证就踩中 stub。
+  → alias 挪进插件的 `configEnvironment('ssr')`，client 侧走默认构建（真实现）；
+  dev 的 optimizeDeps 预打包也随之恢复默认构建。
+  注意：`vite:alias` 在插件管线最前，用户 `resolveId` 插件（哪怕 enforce:'pre'）
+  拦不住它——必须从 alias 本身下手；`environments.ssr.resolve.alias`（顶层写法）
+  会让 Vite 的 commonjs resolver 崩（`filename.replace is not a function`），
+  `configEnvironment` 钩子才稳。
 - **Pages 环境变量 API**：`PUT/POST /pages/projects/{name}/env/{config}` 已 405，
   现行端点是 `PATCH /pages/projects/{name}` 带 `deployment_configs.{env}.env_vars`，
   type 值是 `plain_text` / `secret_text`。
