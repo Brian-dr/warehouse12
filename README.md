@@ -73,6 +73,54 @@ pnpm build
 4. 把这四个变量填进 Cloudflare Pages → Settings → Environment variables
 5. 有仓库 write 权限的人访问 `/keystatic` 即可登录编辑
 
+## 后台登录（自建密码门，2027-01-01）
+
+默认 GitHub OAuth 登录要求浏览器能访问 github.com（国内网络要代理）。
+现在改成自建密码门，浏览器全程不碰 github.com：
+
+- **`src/middleware.ts`**：`/keystatic/*` 与 `/api/keystatic/*` 需要 `w12_admin`
+  cookie（= HMAC-SHA256(`KEYSTATIC_SECRET`, `ADMIN_PASSWORD`)），未登录 → 302 `/login`，
+  API → 401。
+- **`src/pages/login.astro`**：密码表单。校验通过后服务端用
+  `KEYSTATIC_GITHUB_REFRESH_TOKEN` 向 GitHub 换一组 token，一次 302 下发三个 cookie：
+  - `w12_admin`（门，30 天，httpOnly）
+  - `keystatic-gh-access-token`（**明文**，8 小时 —— Keystatic UI 的
+    `getSyncAuth` 直接从 `document.cookie` 读它当 octokit token，有它就不显示
+    GitHub 登录按钮）
+  - `keystatic-gh-refresh-token`（httpOnly，AES-GCM 加密，6 个月；access token
+    过期时 UI 调 `/api/keystatic/github/refresh-token` 在服务端续期）
+- 导航栏的「后台 ↗」链接已移除；私人入口 = 直接访问 `/keystatic` 或 `/admin`。
+- 环境变量（`.env` + CF Pages 生产/预览都要）：`ADMIN_PASSWORD`、
+  `KEYSTATIC_GITHUB_REFRESH_TOKEN`。
+
+### Refresh token 轮换（重要）
+
+**GitHub 的 refresh token 用一次就作废**（轮换），新 token 只在响应里出现一次。
+所以 env 里那份只是引导种子：日常续期靠浏览器 cookie 里那份（永远是最新的）。
+登录页 mint 失败时会回退尝试解密浏览器带来的旧 refresh cookie。
+
+若两边都死了（约 6 个月后），重走一次 OAuth 重新种子：
+
+1. 浏览器访问 `https://brian12.us.ci/keystatic` → 密码登录 → 点 **Log in with GitHub**
+   （这一步需要 github.com 可达，用代理）
+2. 读 cookie：`document.cookie` 拿不到 httpOnly 的，用 DevTools → Application →
+   Cookies，或 CDP `Network.getCookies`
+3. 解密 `keystatic-gh-refresh-token`（HKDF-SHA256 + AES-GCM，密钥 =
+   `KEYSTATIC_SECRET`，值 = base64url(salt‖iv‖ciphertext)，参照
+   `src/pages/login.astro` 的 `decryptValue`）
+4. 新值写进 `.env`、`tokens/keystatic-refresh-token.txt`，并 PATCH 到 CF Pages
+   环境变量（空提交触发重新部署生效）
+
+### 备忘
+
+- **Astro 5 的 `Astro.redirect(path, status)` 运行时只认两个参数**，第三个
+  headers 参数被静默丢弃 → 多条 Set-Cookie 要直接 `new Response(null, {headers})`
+  + `Headers.append`。
+- **Astro 对跨站表单 POST 有 CSRF 检查**：curl 测试要带 `-H "Origin: https://brian12.us.ci"`，
+  真实浏览器表单提交自动带，无感。
+- Keystatic UI 的登录按钮在 Shadow DOM 样式隔离下是个 `<a class="kui:Button">`，
+  CSS `button` 选择器找不到。
+
 ## 踩过的坑（备忘）
 
 - **DSH 自带 node 是硬化运行时**：rollup/rolldown 原生 `.node` 会报 Team ID 不匹配
