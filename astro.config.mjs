@@ -18,7 +18,7 @@ function loadKeystaticEnv() {
       const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
       if (!m) continue;
       const [, key, rawVal] = m;
-      if (!/^KEYSTATIC_|^PUBLIC_KEYSTATIC_/.test(key)) continue;
+      if (!/^(KEYSTATIC_|PUBLIC_KEYSTATIC_|ADMIN_)/.test(key)) continue;
       if (process.env[key] === undefined) process.env[key] = rawVal.replace(/^["']|["']$/g, '');
     }
   } catch {

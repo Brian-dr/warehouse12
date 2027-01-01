@@ -1,0 +1,203 @@
+---
+/**
+ * 自建后台登录页 —— 替代 Keystatic 默认的 GitHub OAuth 登录。
+ *
+ * 流程：
+ *  1. GET  → 渲染密码表单。
+ *  2. POST → 校验 ADMIN_PASSWORD：
+ *     a. 写 w12_admin 门 cookie（middleware 认它）；
+ *     b. 服务端用 KEYSTATIC_GITHUB_REFRESH_TOKEN 向 GitHub 换一组
+ *        keystatic-gh-access/refresh-token cookie（浏览器端 Keystatic UI
+ *        直接读明文 access token，不再需要 github.com 可达）。
+ *     c. 302 → /keystatic。
+ *  b 失败时仍放行（只写门 cookie），UI 会退回 GitHub OAuth 登录作兜底。
+ */
+export const prerender = false;
+import { createHmac, timingSafeEqual } from 'node:crypto';
+
+const ADMIN_COOKIE = 'w12_admin';
+const MONTH = 30 * 24 * 60 * 60;
+
+function gateToken(): string | null {
+  const secret = process.env.KEYSTATIC_SECRET;
+  const password = process.env.ADMIN_PASSWORD;
+  if (!secret || !password) return null;
+  return createHmac('sha256', secret).update(password).digest('hex');
+}
+
+function b64urlEncode(bytes: Uint8Array): string {
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+// 与 @keystatic/core api/generic 的 encryptValue 完全一致（HKDF + AES-GCM）
+async function encryptValue(value: string, secret: string): Promise<string> {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), 'HKDF', false, ['deriveKey']);
+  const dk = await crypto.subtle.deriveKey(
+    { name: 'HKDF', salt, hash: 'SHA-256', info: new Uint8Array(0) },
+    key,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt'],
+  );
+  const encrypted = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, dk, new TextEncoder().encode(value));
+  const full = new Uint8Array(16 + 12 + encrypted.byteLength);
+  full.set(salt);
+  full.set(iv, 16);
+  full.set(new Uint8Array(encrypted), 28);
+  return b64urlEncode(full);
+}
+
+interface GitHubTokenData {
+  access_token: string;
+  expires_in: number;
+  refresh_token: string;
+  refresh_token_expires_in: number;
+}
+
+async function mintGitHubTokens(): Promise<GitHubTokenData | null> {
+  const rt = process.env.KEYSTATIC_GITHUB_REFRESH_TOKEN;
+  const clientId = process.env.KEYSTATIC_GITHUB_CLIENT_ID;
+  const clientSecret = process.env.KEYSTATIC_GITHUB_CLIENT_SECRET;
+  if (!rt || !clientId || !clientSecret) return null;
+  try {
+    const res = await fetch('https://github.com/login/oauth/access_token', {
+      method: 'POST',
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(15_000),
+      body: new URLSearchParams({
+        client_id: clientId,
+        client_secret: clientSecret,
+        grant_type: 'refresh_token',
+        refresh_token: rt,
+      }),
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (typeof data.access_token !== 'string' || typeof data.refresh_token !== 'string') return null;
+    return data as GitHubTokenData;
+  } catch {
+    return null;
+  }
+}
+
+const secure = Astro.url.protocol === 'https:';
+let error = '';
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const password = String(form.get('password') ?? '');
+  const expectedPw = process.env.ADMIN_PASSWORD;
+  const given = Buffer.from(password);
+  const want = Buffer.from(expectedPw ?? '');
+  const expected = gateToken();
+  if (expected && expectedPw && given.length === want.length && timingSafeEqual(given, want)) {
+    const cookies: string[] = [
+      `${ADMIN_COOKIE}=${expected}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${MONTH}${secure ? '; Secure' : ''}`,
+    ];
+    const gh = await mintGitHubTokens();
+    if (gh) {
+      const secret = process.env.KEYSTATIC_SECRET!;
+      cookies.push(
+        `keystatic-gh-access-token=${gh.access_token}; Path=/; SameSite=Lax; Max-Age=${gh.expires_in}${secure ? '; Secure' : ''}`,
+        `keystatic-gh-refresh-token=${await encryptValue(gh.refresh_token, secret)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${gh.refresh_token_expires_in}${secure ? '; Secure' : ''}`,
+      );
+    }
+    // 注意：Astro.redirect 运行时只接受 (path, status)，第三个 headers 参数会被丢掉，
+    // 所以这里直接构造 Response，用 Headers.append 保留多条 Set-Cookie。
+    const headers = new Headers();
+    headers.set('Location', '/keystatic');
+    for (const c of cookies) headers.append('Set-Cookie', c);
+    return new Response(null, { status: 302, headers });
+  }
+  error = '密码不对，再试试。';
+}
+---
+
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>后台登录 · 拾贰号仓库</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <style>
+      * { box-sizing: border-box; margin: 0; }
+      body {
+        background: #0d1220;
+        color: #93a0bd;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif;
+        display: grid;
+        place-items: center;
+        min-height: 100vh;
+        padding: 24px;
+      }
+      .card {
+        width: 100%;
+        max-width: 360px;
+        background: #131a2c;
+        border: 1px solid #232d47;
+        border-radius: 14px;
+        padding: 36px 32px;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 28px;
+      }
+      .brand img { width: 34px; height: 34px; border-radius: 8px; }
+      .brand span { color: #e6ebf5; font-weight: 600; font-size: 17px; }
+      .brand .num { color: #22d3ee; }
+      label { display: block; font-size: 13px; margin-bottom: 8px; }
+      input {
+        width: 100%;
+        padding: 11px 14px;
+        border-radius: 8px;
+        border: 1px solid #2a3554;
+        background: #0d1220;
+        color: #e6ebf5;
+        font-size: 15px;
+        outline: none;
+      }
+      input:focus { border-color: #22d3ee; }
+      button {
+        width: 100%;
+        margin-top: 16px;
+        padding: 11px;
+        border: 0;
+        border-radius: 8px;
+        background: #22d3ee;
+        color: #06222a;
+        font-size: 15px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      button:hover { background: #4be0f5; }
+      .error {
+        margin-top: 14px;
+        font-size: 13px;
+        color: #f87171;
+      }
+      .back { display: block; margin-top: 22px; text-align: center; font-size: 13px; color: #5b6884; text-decoration: none; }
+      .back:hover { color: #93a0bd; }
+    </style>
+  </head>
+  <body>
+    <form class="card" method="POST">
+      <div class="brand">
+        <img src="/logo.png" alt="" />
+        <span>拾贰号仓库 <span class="num">12</span> · 后台</span>
+      </div>
+      <label for="password">密码</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" autofocus required />
+      <button type="submit">进入后台</button>
+      {error && <p class="error">{error}</p>}
+      <a class="back" href="/">← 回首页</a>
+    </form>
+  </body>
+</html>
