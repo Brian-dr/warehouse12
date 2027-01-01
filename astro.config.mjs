@@ -63,6 +63,8 @@ export default defineConfig({
     // 模块级单例），显式 include 让优化器把两者打进同一 chunk 图
     optimizeDeps: {
       include: ['@keystatic/core', '@keystatic/core/ui'],
+      // 桥接模块用顶层 await 动态选构建，esbuild 默认 target 不支持 TLA
+      esbuildOptions: { target: 'esnext' },
     },
     resolve: {
       alias: [

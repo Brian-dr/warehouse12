@@ -11,23 +11,24 @@
  * "unexpected call to function that shouldn't be called in React server
  * component environment"。
  *
- * 用户插件的 resolveId 拦不住 vite:alias（alias 先跑且返回即短路；
- * configEnvironment('ssr') 的 alias 实测也不生效），所以 alias 指向这里，
- * 由桥接模块在运行时按环境选实现：
- * - worker（无 document）→ worker 构建（无 emotion）
- * - 浏览器 → 默认构建（真 MDX 实现）
+ * 为什么是桥接模块而不是 alias 直指 worker / resolveId 插件分流：
+ * - vite:alias 在插件管线最前且返回即短路，用户插件（哪怕 enforce:'pre'）
+ *   拦不住；实测主构建里用户插件的 resolveId 对裸导入根本不被咨询。
+ * - configEnvironment('ssr') 返回的 alias 实测不生效。
  *
- * 代价：client bundle 会把两个构建都打进 admin 页（多 ~300KB，仅后台）。
+ * 为什么动态 import：静态 import 两个构建的话，浏览器构建的 emotion
+ * 顶层代码在 worker 里也会执行（照样 document is not defined）。动态
+ * import + 顶层 await 只评估选中的那一侧。
+ *
+ * 只导出 keystatic.config.ts 实际用到的四个（裸导入的只有它；UI 走
+ * `@keystatic/core/ui` 子路径，不经过这里）。
  */
-import * as browser from '../node_modules/@keystatic/core/dist/keystatic-core.js';
-import * as worker from '../node_modules/@keystatic/core/dist/keystatic-core.worker.js';
+const impl =
+  typeof document === 'undefined'
+    ? await import('../node_modules/@keystatic/core/dist/keystatic-core.worker.js')
+    : await import('../node_modules/@keystatic/core/dist/keystatic-core.js');
 
-const impl = typeof document === 'undefined' ? worker : browser;
-
-// 显式导出压过下面的 `export *`（ESM 语义：具名优先）
 export const config = impl.config;
 export const collection = impl.collection;
 export const singleton = impl.singleton;
 export const fields = impl.fields;
-
-export * from '../node_modules/@keystatic/core/dist/keystatic-core.js';
