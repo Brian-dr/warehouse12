@@ -166,14 +166,19 @@ pnpm build
   拦不住它——必须从 alias 本身下手；`environments.ssr.resolve.alias`（顶层写法）
   会让 Vite 的 commonjs resolver 崩（`filename.replace is not a function`），
   `configEnvironment` 钩子才稳。
-  **最终解法（桥接模块）**：上面这些都不彻底——实测主构建里用户插件的
-  `resolveId` 对裸导入根本不被咨询（只有 vite:alias 短路生效），
+  **最终解法（桥接模块 + 动态 import）**：上面这些都不彻底——实测主构建里
+  用户插件的 `resolveId` 对裸导入根本不被咨询（只有 vite:alias 短路生效），
   `configEnvironment('ssr')` 的 alias 也不生效。最终顶层 alias 指向
-  `src/keystatic-core-bridge.mjs`：它同时 import 两个构建，运行时按
-  `typeof document` 选 worker / 默认构建（代价：admin 页多 ~300KB）。
-  配套 `optimizeDeps.include: ['@keystatic/core', '@keystatic/core/ui']`
-  保证预打包图里只有一份 core 实例（ConfigContext 是模块级单例，
-  两份会报 "ConfigContext.Provider not found"）。
+  `src/keystatic-core-bridge.mjs`：按 `typeof document` 用**动态 import +
+  顶层 await** 只加载选中的那一侧（worker / 默认构建）。必须动态：静态
+  import 两个构建的话，浏览器构建的 emotion 顶层代码在 worker 里照样执行
+  （还是 document is not defined → 500）。只导出 config/collection/
+  singleton/fields 四个（裸导入的只有 keystatic.config.ts；UI 走
+  `@keystatic/core/ui` 子路径）。配套：
+  - `optimizeDeps.include: ['@keystatic/core', '@keystatic/core/ui']` 保证
+    预打包图里只有一份 core 实例（ConfigContext 是模块级单例，两份报
+    "ConfigContext.Provider not found"）；
+  - `optimizeDeps.esbuildOptions.target: 'esnext'`（默认 target 不支持 TLA）。
 - **Pages 环境变量 API**：`PUT/POST /pages/projects/{name}/env/{config}` 已 405，
   现行端点是 `PATCH /pages/projects/{name}` 带 `deployment_configs.{env}.env_vars`，
   type 值是 `plain_text` / `secret_text`。
