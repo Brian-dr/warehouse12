@@ -166,6 +166,14 @@ pnpm build
   拦不住它——必须从 alias 本身下手；`environments.ssr.resolve.alias`（顶层写法）
   会让 Vite 的 commonjs resolver 崩（`filename.replace is not a function`），
   `configEnvironment` 钩子才稳。
+  **最终解法（桥接模块）**：上面这些都不彻底——实测主构建里用户插件的
+  `resolveId` 对裸导入根本不被咨询（只有 vite:alias 短路生效），
+  `configEnvironment('ssr')` 的 alias 也不生效。最终顶层 alias 指向
+  `src/keystatic-core-bridge.mjs`：它同时 import 两个构建，运行时按
+  `typeof document` 选 worker / 默认构建（代价：admin 页多 ~300KB）。
+  配套 `optimizeDeps.include: ['@keystatic/core', '@keystatic/core/ui']`
+  保证预打包图里只有一份 core 实例（ConfigContext 是模块级单例，
+  两份会报 "ConfigContext.Provider not found"）。
 - **Pages 环境变量 API**：`PUT/POST /pages/projects/{name}/env/{config}` 已 405，
   现行端点是 `PATCH /pages/projects/{name}` 带 `deployment_configs.{env}.env_vars`，
   type 值是 `plain_text` / `secret_text`。
