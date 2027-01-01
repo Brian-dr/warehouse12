@@ -27,34 +27,20 @@ function loadKeystaticEnv() {
 }
 loadKeystaticEnv();
 
-// @keystatic/core 的解析要分两侧：
-// - SSR 侧（Keystatic API 端点）：拿不到 worker 条件会落到 default 浏览器
-//   bundle（顶层初始化 emotion → document is not defined → 500），所以用
-//   configEnvironment 只给 ssr 环境加 alias，强制指向 worker 构建。
-// - client 侧（admin UI 加载 keystatic.config.ts，含 dev 的 optimizeDeps
-//   预打包）：必须走默认构建。worker/node/react-server 变体里 MDX 字段的
-//   parse/serialize（parseToEditorStateMDX 等）是故意的空壳 stub（只为
-//   API/reader 设计），config 被换成它们的话，打开文档时 body 字段一验证
-//   就炸（"unexpected call to function that shouldn't be called in React
-//   server component environment"）。
-// 不能用顶层 resolve.alias：它在插件管线最前，会把 client 侧一起劫持
-// （vite:alias 先于任何用户插件执行，resolveId 插件拦不住）。
-const keystaticCoreWorkerEntry = fileURLToPath(
-  new URL('./node_modules/@keystatic/core/dist/keystatic-core.worker.js', import.meta.url),
-);
-function keystaticCoreSsrWorker() {
-  return {
-    name: 'w12:keystatic-core-ssr-worker',
-    configEnvironment(name) {
-      if (name !== 'ssr') return null;
-      return {
-        resolve: {
-          alias: [{ find: /^@keystatic\/core$/, replacement: keystaticCoreWorkerEntry }],
-        },
-      };
-    },
-  };
-}
+// @keystatic/core 双端解析：SSR 侧（API 端点）要 worker 构建（默认构建顶层
+// 初始化 emotion → document is not defined → 500）；client 侧（admin UI 加载
+// keystatic.config.ts）要默认构建（worker/node/react-server 变体里 MDX 字段
+// 的 parse/serialize 是故意的空壳 stub，打开文档时 body 一验证就炸
+// "unexpected call to function that shouldn't be called in React server
+// component environment"）。
+//
+// 为什么是桥接模块而不是 alias 直指 worker / resolveId 插件分流：
+// - vite:alias 在插件管线最前且返回即短路，用户插件（哪怕 enforce:'pre'）
+//   拦不住；实测主构建里用户插件的 resolveId 对裸导入根本不被咨询。
+// - configEnvironment('ssr') 返回的 alias 实测不生效。
+// 所以顶层 alias 指向 src/keystatic-core-bridge.mjs，由它在运行时按
+// `typeof document` 选 worker / 默认构建（代价：admin 页多 ~300KB）。
+// 正则精确匹配裸导入：字符串 alias 是前缀匹配，会误伤 /api/generic 子路径。
 
 // https://astro.build/config
 export default defineConfig({
@@ -73,11 +59,17 @@ export default defineConfig({
   adapter: cloudflare({ imageService: 'passthrough' }),
   integrations: [react(), sitemap(), keystatic()],
   vite: {
-    plugins: [keystaticCoreSsrWorker()],
+    // 桥接模块 + UI 必须共享同一份 @keystatic/core 实例（ConfigContext 是
+    // 模块级单例），显式 include 让优化器把两者打进同一 chunk 图
+    optimizeDeps: {
+      include: ['@keystatic/core', '@keystatic/core/ui'],
+    },
     resolve: {
       alias: [
         // Keystatic API 端点用 esbuild 打包，解析不到 astro:env/server 虚拟模块
         { find: 'astro:env/server', replacement: fileURLToPath(new URL('./src/astro-env-server-shim.ts', import.meta.url)) },
+        // 精确匹配裸导入（字符串 alias 是前缀匹配，会误伤 /api/generic 子路径）
+        { find: /^@keystatic\/core$/, replacement: fileURLToPath(new URL('./src/keystatic-core-bridge.mjs', import.meta.url)) },
       ],
     },
   },
