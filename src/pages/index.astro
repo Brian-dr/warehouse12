@@ -22,7 +22,12 @@ const projects = (await getCollection('projects'))
   <div class="wrap">
     <section class="hero">
       <h1>拾贰号仓库 <span class="num">12</span></h1>
-      <p>一个会分东西的仓库 —— Agent 搭建笔记、GitHub 项目、免费资源，全部开源共享。</p>
+      <p>一个会分东西的仓库 📦 —— 只写自己跑通的，踩坑也告诉你。</p>
+      <p class="hero-tags">
+        <span class="badge agents">AI 技术资讯</span>
+        <span class="badge freebies">GitHub 项目</span>
+        <span class="badge">免费资源 / 技术分享</span>
+      </p>
     </section>
 
     <section class="section">
@@ -46,3 +51,53 @@ const projects = (await getCollection('projects'))
     </section>
   </div>
 </Base>
+
+<style>
+  .hero {
+    position: relative;
+    padding: 96px 0 56px;
+    text-align: center;
+    isolation: isolate;
+  }
+  /* 科技感网格背景，边缘径向淡出 */
+  .hero::before {
+    content: '';
+    position: absolute;
+    inset: -48px -80px -8px;
+    z-index: -2;
+    background-image:
+      linear-gradient(rgba(34, 211, 238, 0.08) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(34, 211, 238, 0.08) 1px, transparent 1px);
+    background-size: 44px 44px;
+    -webkit-mask-image: radial-gradient(ellipse 85% 75% at 50% 35%, #000 25%, transparent 72%);
+    mask-image: radial-gradient(ellipse 85% 75% at 50% 35%, #000 25%, transparent 72%);
+    pointer-events: none;
+  }
+  /* 青色 / 琥珀色光晕 */
+  .hero::after {
+    content: '';
+    position: absolute;
+    inset: -80px -120px -40px;
+    z-index: -1;
+    background:
+      radial-gradient(420px 260px at 16% 18%, rgba(34, 211, 238, 0.16), transparent 70%),
+      radial-gradient(460px 280px at 84% 26%, rgba(245, 158, 11, 0.1), transparent 70%),
+      radial-gradient(640px 320px at 50% 115%, rgba(34, 211, 238, 0.09), transparent 70%);
+    filter: blur(4px);
+    pointer-events: none;
+  }
+  .hero h1 { font-size: 2.6rem; margin: 0 0 14px; letter-spacing: -0.02em; }
+  .hero h1 .num { color: var(--accent); }
+  .hero p { color: var(--text-dim); max-width: 620px; margin: 0 auto; font-size: 1.08rem; }
+  .hero-tags {
+    display: flex;
+    gap: 10px;
+    justify-content: center;
+    flex-wrap: wrap;
+    margin-top: 20px !important;
+  }
+  @media (max-width: 640px) {
+    .hero { padding: 64px 0 32px; }
+    .hero h1 { font-size: 1.9rem; }
+  }
+</style>
