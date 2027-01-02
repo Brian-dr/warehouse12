@@ -114,4 +114,4 @@ sudo apt install zram-tools   # zstd、75%、优先级 100
 - 5830 从零安装教程：[docs/hardware.md](https://github.com/Brian-dr/ReTablet/blob/main/docs/hardware.md)
 - 下载：[v0.4.0 Release](https://github.com/Brian-dr/ReTablet/releases/tag/v0.4.0)
 
-*完整的刷机手册（15 页图文 PDF + 全部命令）在我上一个项目的产出里，想要的话评论区/博客留言吱一声。*
+*这篇的图文随手版也发在小红书了：[小破平板复活计划 · 拾贰号仓库](https://xhslink.com/o/9fkcUANwzYo)。完整的 15 页刷机手册 PDF（全部命令 + 检查点）想要的话，博客留言吱一声。*

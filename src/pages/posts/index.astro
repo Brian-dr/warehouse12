@@ -1,0 +1,24 @@
+---
+export const prerender = true;
+
+import { getCollection } from 'astro:content';
+import Base from '../../layouts/Base.astro';
+import PostCard from '../../components/PostCard.astro';
+
+const posts = (await getCollection('posts', (p) => !p.data.draft))
+  .sort((a, b) => b.data.date.valueOf() - a.data.date.valueOf());
+---
+
+<Base title="文章 · 拾贰号仓库" description="全部文章：Agent 搭建、免费资源与折腾随笔">
+  <div class="wrap">
+    <div class="page-head">
+      <h1>📝 文章</h1>
+      <p>所有发出来的东西都在这：Agent 搭建、免费资源、老设备复活和其他随笔。</p>
+    </div>
+    <section class="section">
+      {posts.length === 0
+        ? <p style="color:var(--text-dim)">还没有文章，去后台写一篇吧。</p>
+        : <div class="grid">{posts.map((post) => <PostCard post={post} />)}</div>}
+    </section>
+  </div>
+</Base>
